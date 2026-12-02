@@ -19,6 +19,7 @@ function errorToString(err: unknown) {
 export async function sendWishlistEmail(
     email: string,
     items: EmailLogRecord[],
+    batchId?: string,
 ): Promise<{
     success: boolean;
     response?: any;
@@ -32,6 +33,7 @@ export async function sendWishlistEmail(
     const source = 'Rotations.lol <' + FROM_EMAIL + '>';
 
     const params: SendEmailCommandInput = {
+        ...(batchId ? {Tags:[{Name:'delivery_batch_id',Value:batchId}]} : {}),
         Source: source,
         Destination: {
             ToAddresses: [email],

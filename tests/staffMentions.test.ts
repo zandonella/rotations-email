@@ -15,11 +15,11 @@ test('only errors mention staff in email alerts', async t => {
         return new Response(null, { status: 204 });
     });
     for (const Logger of [LegacyLogger]) {
-        const warning = new Logger('test'); warning.warn('CommunityDragon unavailable'); await warning.finish();
+        const warning = new Logger('test'); warning.warn('CommunityDragon unavailable'); await warning.finish(undefined, { notifySuccess: false });
         const warnPayload = payloads.at(-1);
         assert.equal(warnPayload.content, undefined);
         assert.deepEqual(warnPayload.allowed_mentions, { parse: [] });
-        const error = new Logger('test'); error.error('Action required'); await error.finish();
+        const error = new Logger('test'); error.error('Action required'); await error.finish(undefined, { notifySuccess: false });
         assert.equal(payloads.at(-1).content, '<@&123>');
         assert.deepEqual(payloads.at(-1).allowed_mentions, { parse: [], roles: ['123'] });
     }

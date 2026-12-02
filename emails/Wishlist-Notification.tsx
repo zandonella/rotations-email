@@ -17,7 +17,7 @@ import {
     Link,
 } from '@react-email/components';
 
-import type { EmailLogRecord } from '../lib/types';
+import type { EmailLogRecord } from '../lib/types.ts';
 
 interface WishlistNotificationEmailProps {
     items: EmailLogRecord[];
@@ -246,8 +246,8 @@ function ItemCard({ item }: { item: EmailLogRecord }) {
         }
     }
 
-    function normalizePhotoURL(url: string | null): string {
-        if (!url) return '';
+    function normalizePhotoURL(url: string | null): string | undefined {
+        if (!url) return undefined;
         if (url.startsWith('//')) {
             return 'https:' + url;
         }
@@ -326,13 +326,13 @@ function ItemCard({ item }: { item: EmailLogRecord }) {
             key={item.SaleID}
             className="bg-card border-secondary max-w-3xs rounded-lg border-2 p-4 my-4"
         >
-            <Img
+            {item.CatalogItem.ImageURL && <Img
                 alt={item.CatalogItem.Name}
                 className="rounded-xl my-0 mx-auto"
                 width={250}
                 height={250}
-                src={normalizePhotoURL(item.CatalogItem.ImageURL) || undefined}
-            />
+                src={normalizePhotoURL(item.CatalogItem.ImageURL)}
+            />}
             <p className="text-white text-[18px] leading-5 m-0 mt-3">
                 {item.CatalogItem.Name}
             </p>

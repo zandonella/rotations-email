@@ -56,7 +56,7 @@ export class DiscordLogger {
         this.recordIssue('WARN', context);
     }
 
-    async finish(summary?: string, changedCount = 0) {
+    async finish(summary?: string, options: { notifySuccess?: boolean } = {}) {
         if (this.hasIssues) {
             const level = this.errorCount > 0 ? 'ERROR' : 'WARN';
 
@@ -64,7 +64,7 @@ export class DiscordLogger {
             return;
         }
 
-        if (changedCount <= 0) return;
+        if (options.notifySuccess === false) return;
 
         await this.queueMessage(
             'OK',

@@ -12,8 +12,7 @@
         "send-emails:prod": "tsx --env-file=.env.prod sendEmails.ts",
         "test": "node --import tsx --test tests/*.test.ts tests/*.test.mjs",
         "test-email": "tsx scripts/sendTestEmail.tsx",
-        "emails:run-now": "bash scripts/runHourlyBatch.sh --run-now",
-        "test:local-db": "node --import tsx tests/localWorkflow.mjs"
+        "emails:run-now": "bash scripts/runHourlyBatch.sh --run-now"
     },
     "dependencies": {
         "@aws-sdk/client-ses": "^3.983.0",

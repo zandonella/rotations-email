@@ -30,7 +30,6 @@ The notification template is in `emails/Wishlist-Notification.tsx`. You can prev
 | `npm run send-emails` | Send pending notifications through SES. |
 | `npm run emails:run-now` | Run a managed catch-up batch. |
 | `npm test` | Run unit tests. |
-| `npm run test:local-db` | Check queueing and rendering against local Supabase without sending email. |
 
 ## Configuration and deployment
 

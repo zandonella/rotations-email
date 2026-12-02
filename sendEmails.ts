@@ -1,38 +1,29 @@
+import {mythicEmailsAllowed,deliverableEmailItems} from './lib/mythicPolicy.ts';
 import { supabase } from './lib/supabase.ts';
 import { DiscordLogger } from './lib/discordLogger.ts';
-import { getPendingEmailLogs, groupEmailLogsByUser, updateEmailLogStatuses } from './lib/emailQueue.ts';
-import type { EmailLogRecord, EmailStatus } from './lib/types.ts';
+import { getPendingEmailLogs, groupEmailLogsByUser } from './lib/emailQueue.ts';
+import type { EmailLogRecord } from './lib/types.ts';
 import { sendWishlistEmail } from './sendRenderedEmail.tsx';
 import Bottleneck from 'bottleneck';
+import { createDeliveryJournal } from './lib/deliveryJournal.ts';
+import { deliverBatch } from './lib/deliverBatch.ts';
+import { fileURLToPath } from 'node:url';
+import { assertNoUnresolvedDeliveries, claimEmailDelivery, confirmEmailDelivery } from './lib/emailClaims.ts';
 
 const logger = new DiscordLogger('sendEmails');
-
-async function sendEmail(items: EmailLogRecord[]) {
-    const senderEmail = items[0].Profile.email;
-
-    const result = await sendWishlistEmail(senderEmail, items);
-
-    if (!result.success) {
-        console.error(result.errorMessage);
-    }
-
-    return result.success;
-}
+const journal = createDeliveryJournal(fileURLToPath(new URL('./data/email-delivery-inflight.json', import.meta.url)));
 
 async function processEmailLogs(logs: EmailLogRecord[]) {
-    const succeeded = await sendEmail(logs);
-    if (!succeeded) {
-        await logger.error(
-            `Error sending wishlist email batch for user ${logs[0].UserID} (${logs.length} items).`,
-        );
-    }
-
-    if (!succeeded) process.exitCode = 1;
-    const newStatus: EmailStatus = succeeded ? 'SENT' : 'FAILED';
-    await updateEmailLogStatuses(supabase, logs, newStatus);
+    logs=deliverableEmailItems(logs,await mythicEmailsAllowed());
+    if (!logs.length) return 0;
+    await deliverBatch(logs, {journal,
+        claim:(id,items)=>claimEmailDelivery(supabase,id,items),
+        send:sendWishlistEmail,
+        record:(items,id,messageId)=>confirmEmailDelivery(supabase,id,messageId,items.length)});
     console.log(
-        `Processed email for user ${logs[0].UserID}: ${newStatus} (${logs.length} items)`,
+        `Processed email for user ${logs[0].UserID}: SENT (${logs.length} items)`,
     );
+    return logs.length;
 }
 
 const limiter = new Bottleneck({
@@ -41,25 +32,35 @@ const limiter = new Bottleneck({
 });
 
 async function main() {
+    if (process.env.PAUSE_ALL_EMAILS === 'true') {
+        console.log('All email delivery is paused.');
+        return {summary:'All email delivery is paused.',processedCount:0};
+    }
+    journal.assertClear();
+    await assertNoUnresolvedDeliveries(supabase);
+    const retired = await supabase.rpc('retire_ineligible_wishlist_email_logs');
+    if (retired.error) throw new Error('Cannot validate current wishlist and offer eligibility; no emails sent.');
+    console.log(`Retired ${retired.data} no-longer-eligible pending notifications.`);
     const pendingEmailLogs = await getPendingEmailLogs(supabase);
     const emailLogsByUser = groupEmailLogsByUser(pendingEmailLogs);
 
-    await Promise.all(
-        Object.values(emailLogsByUser).map((logs) =>
-            limiter.schedule(() => processEmailLogs(logs)),
-        ),
-    );
+    let processedCount=0,processedItems=0;
+    // Never schedule later recipients after an uncertain delivery failure.
+    for (const logs of Object.values(emailLogsByUser)) {
+        const count=await limiter.schedule(() => processEmailLogs(logs));
+        if(count){processedCount++;processedItems+=count;}
+    }
 
     const summary = `Processed ${
-        Object.keys(emailLogsByUser).length
-    } user emails containing ${pendingEmailLogs.length} items.`;
+        processedCount
+    } user emails containing ${processedItems} items.`;
     console.log(summary);
-    return { summary, processedCount: Object.keys(emailLogsByUser).length };
+    return { summary, processedCount };
 }
 
 main()
     .then(async ({ summary, processedCount }) => {
-        await logger.finish(summary, processedCount);
+        await logger.finish(summary, { notifySuccess: processedCount > 0 });
     })
     .catch(async (error: unknown) => {
         console.error('Unexpected error in sendEmails:', error);

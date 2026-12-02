@@ -6,9 +6,15 @@ The email service for [Rotations.lol](https://rotations.lol) notifies players wh
 
 After a successful ingestion run, the worker queues active wishlist matches and sends each recipient one email containing their pending items across shop types. The unique `(UserID, ItemID, SaleID)` key prevents duplicate notifications for the same sale. A returning item with a new sale ID can produce a new notification.
 
-Email eligibility and insertion run through `queue_wishlist_sale_emails()`. Rendering fields come from the private API cache, with queries for individual pending records when the cache is unavailable or incomplete. Delivery starts once all required rendering data is available. `record_wishlist_email_delivery()` records results for the exact queue entries in each batch.
+Email eligibility and insertion run through `queue_wishlist_sale_emails()`. Rendering fields come from the private API cache, with queries for individual pending records when the cache is unavailable or incomplete. Delivery starts once all required rendering data is available.
+
+Before each send, `retire_ineligible_wishlist_email_logs()` marks pending entries whose sale has ended or whose recipient is no longer eligible as failed. Each recipient's batch is then claimed through `claim_wishlist_email_delivery()`, which rechecks eligibility, and confirmed with the SES message ID through `confirm_wishlist_email_delivery()`. A local delivery journal records each claim, so an interrupted run stops for review instead of sending twice. The SQL for these functions is in `sql/20261028_email_delivery_claims.sql`.
 
 An exclusive lock prevents overlapping managed batches. Completion markers allow each successful ingestion run to trigger a batch once, including delayed runs. Failed deliveries are not retried automatically. If SES accepts an email but recording its status fails, inspect the logs before retrying because delivery may already have occurred.
+
+Two optional holds are read from the environment. `PAUSE_ALL_EMAILS=true` stops queueing and delivery entirely. `DISABLE_MYTHIC_EMAILS=true` keeps Mythic Shop items out of every batch while skin sale and Sanctum alerts continue.
+
+Discord success notices are posted only when new items are queued or emails are sent. Empty runs, duplicate-only runs, and paused runs stay quiet. Warnings and errors are always posted, and only errors mention staff.
 
 ## Local development
 
@@ -50,7 +56,6 @@ Apply the backend email migration from [rotations-ingestion](https://github.com/
 | `npm run send-emails` | Send pending notifications through SES. |
 | `npm run emails:run-now` | Run a managed catch-up batch. |
 | `npm test` | Run the unit tests. |
-| `npm run test:local-db` | Verify queueing, rendering, and status updates against the isolated local database. |
 
 Delivery commands send real email using the configured credentials. To send a sample notification to an address you control, configure the managed sender environment and run the following command.
 
@@ -58,7 +63,7 @@ Delivery commands send real email using the configured credentials. To send a sa
 npm run test-email -- --to you@example.com
 ```
 
-The sample sender reads `../production/email.env`, sends sample items, uploads its log, and leaves the customer queue untouched. The local database test uses Supabase at `127.0.0.1:55421`, requires sibling ingestion and API checkouts, and renders synthetic notifications without sending email or loading AWS credentials.
+The sample sender reads `../production/email.env`, sends sample items, uploads its log, and leaves the customer queue untouched.
 
 ## Managed deployment
 

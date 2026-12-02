@@ -12,6 +12,8 @@ if (!REGION || !ACCESS_KEY || !SECRET_KEY || !FROM_EMAIL) {
 }
 
 const sesClient = new SESClient({
+    // Retrying an ambiguous SendEmail result can create a second accepted email.
+    maxAttempts: 1,
     region: REGION,
     credentials: {
         accessKeyId: ACCESS_KEY,

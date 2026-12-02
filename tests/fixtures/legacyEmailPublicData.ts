@@ -1,4 +1,5 @@
-import type { EmailLogRecord } from './types.ts';
+// Historical bug reproduction only. Never imported by the sender.
+import type { EmailLogRecord } from '../../lib/types.ts';
 
 const key = (row: any) => `${row.SaleType}:${row.SaleID}:${row.ItemID}`;
 const columns = 'UserID,ItemID,SaleID,SaleType,CatalogItem(Name,ImageURL),CatalogSale(NormalPrice,SalePrice,PercentOff,Currency,SaleEndAt),MythicSale(Price,Currency,SaleEndAt),SanctumSale(Rarity,ChasePityThreshold,SaleEndAt)';
