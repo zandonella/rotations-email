@@ -12,7 +12,6 @@ function fixture(t){
     fs.mkdirSync(path.dirname(marker),{recursive:true});
     fs.copyFileSync(new URL('../scripts/hourlyBatch.mjs',import.meta.url),path.join(root,'scripts/hourlyBatch.mjs'));
     fs.copyFileSync(new URL('../scripts/ingestionMarker.mjs',import.meta.url),path.join(root,'scripts/ingestionMarker.mjs'));
-    fs.copyFileSync(new URL('../scripts/mythicHoldAfterRefresh.mjs',import.meta.url),path.join(root,'scripts/mythicHoldAfterRefresh.mjs'));
     fs.writeFileSync(path.join(root,'node_modules/.bin/tsx'),`#!/usr/bin/env node\nconst fs=require('node:fs');fs.appendFileSync('calls',process.argv[2]+'\\n');console.log('mock batch log');if(fs.existsSync('fail')&&process.argv[2]==='pullSales.ts')process.exit(1);`,{mode:0o700});
     fs.writeFileSync(path.join(production,'email.env'),['SUPABASE_URL','SUPABASE_KEY','AWS_ACCESS_KEY','AWS_SECRET_KEY','AWS_REGION','FROM_EMAIL'].map(k=>`${k}=test`).join('\n'));
     return {root,marker,production,run:(...args)=>spawnSync(process.execPath,[path.join(root,'scripts/hourlyBatch.mjs'),...args],{encoding:'utf8'}),calls:()=>fs.existsSync(path.join(root,'calls'))?fs.readFileSync(path.join(root,'calls'),'utf8'):''};
@@ -70,15 +69,3 @@ test('delayed successful :01 completion runs once and duplicate run IDs do not r
  const f=fixture(t);const m=markerFor(1);m.completedAt=new Date(Date.parse(m.startedAt)+12*60000).toISOString();fs.writeFileSync(f.marker,JSON.stringify(m));assert.equal(f.run().status,0);assert.equal(f.run().status,0);assert.equal(f.calls(),'pullSales.ts\nsendEmails.ts\nuploadLogFile.ts\n');
 });
 
-test('approved refresh finishes before only Mythic emails are persistently disabled',t=>{
- const f=fixture(t);const marker=markerFor(1);fs.writeFileSync(f.marker,JSON.stringify(marker));
- const config=path.join(f.production,'email.env');fs.appendFileSync(config,`\nDISABLE_MYTHIC_EMAILS=false\nPAUSE_ALL_EMAILS=false\nMYTHIC_EMAIL_LAST_ALLOWED_INGESTION_AT=${marker.startedAt}\n`);
- assert.equal(f.run().status,0);assert.match(fs.readFileSync(config,'utf8'),/DISABLE_MYTHIC_EMAILS=true/);assert.match(fs.readFileSync(config,'utf8'),/PAUSE_ALL_EMAILS=false/);
- assert.equal(JSON.parse(fs.readFileSync(path.join(f.root,'data/mythic-email-hold.json'),'utf8')).runId,marker.runId);
-});
-test('a failed refresh email batch does not claim the refresh completed or clear a hold',t=>{
- const f=fixture(t);const marker=markerFor(1);fs.writeFileSync(f.marker,JSON.stringify(marker));
- const config=path.join(f.production,'email.env');fs.appendFileSync(config,`\nDISABLE_MYTHIC_EMAILS=false\nMYTHIC_EMAIL_LAST_ALLOWED_INGESTION_AT=${marker.startedAt}\n`);
- fs.writeFileSync(path.join(f.root,'fail'),'');assert.equal(f.run().status,1);assert.match(fs.readFileSync(config,'utf8'),/DISABLE_MYTHIC_EMAILS=false/);
- assert.equal(fs.existsSync(path.join(f.root,'data/mythic-email-hold.json')),false);
-});

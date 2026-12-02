@@ -13,7 +13,7 @@ globalThis.fetch = async (url, options) => {
     payloads.push(JSON.parse(options.body));
     return new Response(null, { status: 204 });
 };
-mock.module('../../lib/mythicPolicy.ts', {namedExports:{mythicEmailsAllowed:async()=>true,deliverableEmailItems:items=>items}});
+mock.module('../../lib/mythicPolicy.ts', {namedExports:{mythicEmailsAllowed:()=>true,deliverableEmailItems:items=>items}});
 mock.module('../../lib/supabase.ts', { namedExports: { supabase: {
     rpc: async () => {
         queueReads++;

@@ -4,7 +4,7 @@ import { assertConsistentRecipient, assertHydratedIdentities } from './emailIden
 import type { EmailLogRecord, EmailStatus } from './types.ts';
 
 export async function getPendingEmailLogs(db: any, options: { source?: 'database' | 'api'; cache?: RenderCacheOptions; mythicAllowed?: boolean } = {}): Promise<EmailLogRecord[]> {
-    const allowMythic=options.mythicAllowed ?? await mythicEmailsAllowed();
+    const allowMythic=options.mythicAllowed ?? mythicEmailsAllowed();
     const cache=options.cache ?? (process.env.EMAIL_PUBLIC_API_URL && process.env.EMAIL_PUBLIC_API_SECRET && process.env.EMAIL_INGESTION_STARTED_AT ? {
         url:process.env.EMAIL_PUBLIC_API_URL,secret:process.env.EMAIL_PUBLIC_API_SECRET,minCheckedAt:process.env.EMAIL_INGESTION_STARTED_AT,
     } : undefined);

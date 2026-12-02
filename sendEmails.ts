@@ -14,7 +14,7 @@ const logger = new DiscordLogger('sendEmails');
 const journal = createDeliveryJournal(fileURLToPath(new URL('./data/email-delivery-inflight.json', import.meta.url)));
 
 async function processEmailLogs(logs: EmailLogRecord[]) {
-    logs=deliverableEmailItems(logs,await mythicEmailsAllowed());
+    logs=deliverableEmailItems(logs,mythicEmailsAllowed());
     if (!logs.length) return 0;
     await deliverBatch(logs, {journal,
         claim:(id,items)=>claimEmailDelivery(supabase,id,items),

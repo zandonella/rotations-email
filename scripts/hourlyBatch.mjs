@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
 import { spawnSync } from 'node:child_process';
-import {holdMythicAfterRefresh} from './mythicHoldAfterRefresh.mjs';
 import {validateIngestionMarker} from './ingestionMarker.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const production = path.resolve(root, '../production');
@@ -55,9 +54,6 @@ try {
     } else {
         run('pullSales.ts');
         run('sendEmails.ts');
-        if(holdMythicAfterRefresh({marker,envFile:path.join(production,'email.env'),auditPath:path.join(root,'data/mythic-email-hold.json')})) {
-            fs.writeSync(fd,'Mythic emails paused after completed refresh; regular alerts remain enabled.\n');
-        }
         if (!runNow) {
             fs.writeFileSync(donePath + '.tmp', JSON.stringify({runId:marker.runId,startedAt:marker.startedAt,completedAt:new Date().toISOString()}), {mode:0o600});
             fs.renameSync(donePath + '.tmp',donePath);

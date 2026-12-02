@@ -37,6 +37,7 @@ export type MythicSaleRecord = {
     IsBundle: boolean;
     IncludedItems: string[];
     BundleType: string | null;
+    StoreType?: string | null;
     SaleID: string;
 };
 
