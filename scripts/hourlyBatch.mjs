@@ -35,6 +35,15 @@ const run = script => {
     });
     if (result.error || result.status !== 0) throw new Error(`${script} failed; see ${logPath}`);
 };
+// Status for rotations-monitoring. Only scheduled batches report, and a
+// failed status write is logged but never stops or fails the batch.
+const report = status => {
+    if (validateOnly || runNow || !env.SUPABASE_URL || !env.SUPABASE_KEY) return;
+    const result = spawnSync(process.execPath, [path.join(root, 'scripts/reportBatch.mjs'), status], {
+        cwd: root, env: { ...env, EMAIL_RUN_ID: marker.runId }, stdio: ['ignore', fd, fd], timeout: 7000,
+    });
+    if (result.error || result.status !== 0) fs.writeSync(fd, `WARNING: Email status publication failed (${status}).\n`);
+};
 let failure;
 try {
     env = { ...env, ...parseEnv(fs.readFileSync(path.join(production, 'email.env'), 'utf8')) };
@@ -52,17 +61,20 @@ try {
     if (validateOnly) {
         fs.writeSync(fd, 'Email configuration validated; no emails queued or sent.\n');
     } else {
+        report('running');
         run('pullSales.ts');
         run('sendEmails.ts');
         if (!runNow) {
             fs.writeFileSync(donePath + '.tmp', JSON.stringify({runId:marker.runId,startedAt:marker.startedAt,completedAt:new Date().toISOString()}), {mode:0o600});
             fs.renameSync(donePath + '.tmp',donePath);
         }
+        report('ok');
         console.log(`${runNow ? 'Manual' : 'Hourly'} email batch complete after pull ${marker.startedAt}.`);
     }
 } catch(error) {
     failure=error;
     fs.writeSync(fd, `ERROR: ${error.message}\n`);
+    report('error');
 }
 finally {
     fs.closeSync(fd);

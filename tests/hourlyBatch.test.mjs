@@ -12,6 +12,7 @@ function fixture(t){
     fs.mkdirSync(path.dirname(marker),{recursive:true});
     fs.copyFileSync(new URL('../scripts/hourlyBatch.mjs',import.meta.url),path.join(root,'scripts/hourlyBatch.mjs'));
     fs.copyFileSync(new URL('../scripts/ingestionMarker.mjs',import.meta.url),path.join(root,'scripts/ingestionMarker.mjs'));
+    fs.copyFileSync(new URL('../scripts/reportBatch.mjs',import.meta.url),path.join(root,'scripts/reportBatch.mjs'));
     fs.writeFileSync(path.join(root,'node_modules/.bin/tsx'),`#!/usr/bin/env node\nconst fs=require('node:fs');fs.appendFileSync('calls',process.argv[2]+'\\n');console.log('mock batch log');if(fs.existsSync('fail')&&process.argv[2]==='pullSales.ts')process.exit(1);`,{mode:0o700});
     fs.writeFileSync(path.join(production,'email.env'),['SUPABASE_URL','SUPABASE_KEY','AWS_ACCESS_KEY','AWS_SECRET_KEY','AWS_REGION','FROM_EMAIL'].map(k=>`${k}=test`).join('\n'));
     return {root,marker,production,run:(...args)=>spawnSync(process.execPath,[path.join(root,'scripts/hourlyBatch.mjs'),...args],{encoding:'utf8'}),calls:()=>fs.existsSync(path.join(root,'calls'))?fs.readFileSync(path.join(root,'calls'),'utf8'):''};
@@ -69,3 +70,29 @@ test('delayed successful :01 completion runs once and duplicate run IDs do not r
  const f=fixture(t);const m=markerFor(1);m.completedAt=new Date(Date.parse(m.startedAt)+12*60000).toISOString();fs.writeFileSync(f.marker,JSON.stringify(m));assert.equal(f.run().status,0);assert.equal(f.run().status,0);assert.equal(f.calls(),'pullSales.ts\nsendEmails.ts\nuploadLogFile.ts\n');
 });
 
+
+// The monitor reads linux_email_status; scheduled batches must report it.
+function mockReporter(f,{exitCode=0}={}){
+ fs.writeFileSync(path.join(f.root,'scripts/reportBatch.mjs'),`import fs from 'node:fs';fs.appendFileSync('calls','report:'+process.argv[2]+':'+process.env.EMAIL_RUN_ID+'\\n');process.exit(${exitCode});`);
+}
+test('scheduled batches report running then ok around queue and send',t=>{
+ const f=fixture(t);mockReporter(f);const m=markerFor(1);fs.writeFileSync(f.marker,JSON.stringify(m));
+ assert.equal(f.run().status,0);
+ assert.equal(f.calls(),`report:running:${m.runId}\npullSales.ts\nsendEmails.ts\nreport:ok:${m.runId}\nuploadLogFile.ts\n`);
+});
+test('a failed scheduled batch reports error and still fails',t=>{
+ const f=fixture(t);mockReporter(f);const m=markerFor(1);fs.writeFileSync(f.marker,JSON.stringify(m));fs.writeFileSync(path.join(f.root,'fail'),'');
+ assert.equal(f.run().status,1);
+ assert.equal(f.calls(),`report:running:${m.runId}\npullSales.ts\nreport:error:${m.runId}\nuploadLogFile.ts\n`);
+});
+test('manual and configuration-check runs never report status',t=>{
+ const f=fixture(t);mockReporter(f);fs.writeFileSync(f.marker,JSON.stringify(markerFor(30)));
+ assert.equal(f.run('--run-now').status,0);assert.equal(f.run('--check-config').status,0);
+ assert.doesNotMatch(f.calls(),/report:/);
+});
+test('a failing status write is logged but never blocks or fails sending',t=>{
+ const f=fixture(t);mockReporter(f,{exitCode:1});fs.writeFileSync(f.marker,JSON.stringify(markerFor(1)));
+ assert.equal(f.run().status,0);assert.match(f.calls(),/pullSales\.ts\nsendEmails\.ts\n/);
+ const log=fs.readdirSync(path.join(f.root,'data/logs')).map(n=>fs.readFileSync(path.join(f.root,'data/logs',n),'utf8')).join('');
+ assert.match(log,/WARNING: Email status publication failed \(running\)/);assert.match(log,/WARNING: Email status publication failed \(ok\)/);
+});
